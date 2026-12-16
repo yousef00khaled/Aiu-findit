@@ -1,0 +1,7 @@
+# AIU FindIt - Docker Compose configuration
+#
+# This file is intentionally empty for now.
+# Services (frontend, backend, PostgreSQL database) will be added
+# during Phase 4 - Docker and local integration.
+
+services: {}
