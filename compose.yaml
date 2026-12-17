@@ -1,7 +1,36 @@
-# AIU FindIt - Docker Compose configuration
+# AIU FindIt - Docker Compose configuration (local development)
 #
-# This file is intentionally empty for now.
-# Services (frontend, backend, PostgreSQL database) will be added
-# during Phase 4 - Docker and local integration.
+# Current services:
+#   - db: PostgreSQL database
+#
+# The FastAPI backend and React frontend services will be added later.
+#
+# Before starting, create backend/.env from backend/.env.example:
+#   Copy-Item backend/.env.example backend/.env
 
-services: {}
+name: aiu-findit
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: aiu-findit-db
+    restart: unless-stopped
+    # Reads POSTGRES_USER, POSTGRES_PASSWORD, and POSTGRES_DB.
+    env_file:
+      - ./backend/.env
+    ports:
+      # Bound to localhost only, so the database is NOT reachable
+      # from other machines on the network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Named volume keeps the data when the container is removed.
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  postgres_data:

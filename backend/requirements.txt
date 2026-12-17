@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+python-dotenv
+SQLAlchemy>=2.0,<3.0
+psycopg[binary]
+alembic>=1.20.1,<2.0
+pytest
+httpx
+pwdlib[argon2]
+email-validator
+PyJWT
+boto3
+python-multipart

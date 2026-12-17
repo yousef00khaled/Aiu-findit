@@ -1,0 +1,34 @@
+# AIU FindIt - FluentCI Pipeline Configuration
+
+[[steps]]
+name = "backend-tests"
+working_directory = "backend"
+command = [
+  "python -m pip install --upgrade pip",
+  "python -m pip install -r requirements.txt",
+  "python -m pytest -v",
+]
+
+[[steps]]
+name = "frontend-build"
+working_directory = "frontend"
+command = [
+  "npm ci",
+  "npm run build",
+]
+
+[[steps]]
+name = "docker-compose-validate"
+working_directory = "."
+command = "if [ ! -f backend/.env ]; then cp backend/.env.example backend/.env; fi && docker compose -f compose.yaml config -q"
+
+[[steps]]
+name = "terraform-validate"
+working_directory = "infrastructure/terraform"
+command = """
+if ls *.tf >/dev/null 2>&1; then
+  terraform fmt -check -recursive && terraform init -backend=false && terraform validate
+else
+  echo "Skipping Terraform checks: no .tf files found in infrastructure/terraform"
+fi
+"""
