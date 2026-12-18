@@ -20,7 +20,10 @@ command = [
 [[steps]]
 name = "docker-compose-validate"
 working_directory = "."
-command = "if [ ! -f backend/.env ]; then cp backend/.env.example backend/.env; fi && docker compose -f compose.yaml config -q"
+command = [
+  "if [ ! -f backend/.env ]; then cp backend/.env.example backend/.env; fi && docker compose -f compose.yaml config -q",
+  "docker compose --env-file ./backend/.env.example -f compose.prod.yaml config -q",
+]
 
 [[steps]]
 name = "terraform-validate"
