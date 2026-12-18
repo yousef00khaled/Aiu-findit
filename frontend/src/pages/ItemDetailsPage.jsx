@@ -54,6 +54,7 @@ function getIneligibleReason(item) {
 export default function ItemDetailsPage({ itemId, onBack, onNavigate }) {
   const { isAuthenticated, loadingAuth } = useAuth();
   const [item, setItem] = useState(null);
+  const [imageError, setImageError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [reloadCount, setReloadCount] = useState(0);
@@ -86,6 +87,10 @@ export default function ItemDetailsPage({ itemId, onBack, onNavigate }) {
     loadItem();
     return () => controller.abort();
   }, [itemId, reloadCount]);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [item?.image_url]);
 
   function handleClaimChange(event) {
     const { name, value } = event.target;
@@ -175,16 +180,27 @@ export default function ItemDetailsPage({ itemId, onBack, onNavigate }) {
         {!loading && !error && item && (
           <div className="details-stack">
             <article className="card details-card">
-              <div
-                className="item-image-placeholder details-image"
-                aria-label="Item image placeholder"
-              >
-                {item.image_key ? (
-                  <span>Image stored in S3 (preview coming soon)</span>
-                ) : (
-                  <span>No image provided</span>
-                )}
-              </div>
+              {item.image_url && !imageError ? (
+                <div className="item-image-container details-image-container">
+                  <img
+                    src={item.image_url}
+                    alt={`${item.title} (${(item.item_type || "item").toLowerCase()} item)`}
+                    className="item-image"
+                    onError={() => setImageError(true)}
+                  />
+                </div>
+              ) : (
+                <div
+                  className="item-image-placeholder details-image"
+                  aria-label="Item image placeholder"
+                >
+                  <span>
+                    {item.image_key
+                      ? "Image preview unavailable"
+                      : "No image provided"}
+                  </span>
+                </div>
+              )}
 
               <div className="badges-row">
                 <span

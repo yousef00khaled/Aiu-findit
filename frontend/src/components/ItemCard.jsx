@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 export function formatEventDate(dateString) {
   if (!dateString) return "Unknown date";
   const parts = dateString.split("-").map(Number);
@@ -24,18 +26,37 @@ export const STATUS_CLASS = {
 };
 
 export default function ItemCard({ item, onSelectItem }) {
+  const [imageError, setImageError] = useState(false);
   const typeClass = TYPE_CLASS[item.item_type] || "badge-neutral";
   const statusClass = STATUS_CLASS[item.status] || "badge-neutral";
 
+  useEffect(() => {
+    setImageError(false);
+  }, [item.image_url]);
+
+  const showImage = Boolean(item.image_url) && !imageError;
+
   return (
     <article className="card item-card">
-      <div className="item-image-placeholder" aria-label="Item image placeholder">
-        {item.image_key ? (
-          <span>Image stored in S3 (preview coming soon)</span>
-        ) : (
-          <span>No image provided</span>
-        )}
-      </div>
+      {showImage ? (
+        <div className="item-image-container">
+          <img
+            src={item.image_url}
+            alt={`${item.title} (${(item.item_type || "item").toLowerCase()} item)`}
+            className="item-image"
+            loading="lazy"
+            onError={() => setImageError(true)}
+          />
+        </div>
+      ) : (
+        <div className="item-image-placeholder" aria-label="Item image placeholder">
+          <span>
+            {item.image_key
+              ? "Image preview unavailable"
+              : "No image provided"}
+          </span>
+        </div>
+      )}
 
       <div className="badges-row">
         <span className={`badge ${typeClass}`}>{item.item_type}</span>

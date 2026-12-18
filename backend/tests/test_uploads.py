@@ -23,6 +23,9 @@ def mock_s3(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.setattr(settings, "s3_bucket_name", "aiu-findit-test-bucket")
 
     client_mock = MagicMock()
+    client_mock.generate_presigned_url.return_value = (
+        "https://aiu-findit-test-bucket.s3.amazonaws.com/presigned-test-url"
+    )
     monkeypatch.setattr(
         "app.services.s3_service.boto3.client", MagicMock(return_value=client_mock)
     )

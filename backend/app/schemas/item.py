@@ -59,5 +59,6 @@ class ItemResponse(BaseModel):
     location: str
     event_date: date
     image_key: str | None
+    image_url: str | None = None
     status: ItemStatus
     created_at: datetime

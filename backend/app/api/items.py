@@ -16,6 +16,11 @@ from app.models.claim import Claim, ClaimStatus
 from app.models.item import Item, ItemStatus, ItemType
 from app.models.user import User
 from app.schemas.item import ItemCreate, ItemResponse, ItemStatusUpdate, ItemUpdate
+from app.services.s3_service import (
+    S3ConfigurationError,
+    S3OperationError,
+    generate_presigned_get_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +57,23 @@ def _validate_owned_image_key(
         )
 
 
+def _serialize_item(item: Item) -> ItemResponse:
+    """Serialize an Item ORM model and attach a short-lived presigned image URL if needed."""
+    image_url: str | None = None
+    if item.image_key:
+        try:
+            image_url = generate_presigned_get_url(item.image_key)
+        except (S3ConfigurationError, S3OperationError, ValueError) as error:
+            logger.warning(
+                "Could not generate presigned image URL for item %s (%s).",
+                item.id,
+                type(error).__name__,
+            )
+
+    response = ItemResponse.model_validate(item)
+    return response.model_copy(update={"image_url": image_url})
+
+
 @router.post(
     "",
     response_model=ItemResponse,
@@ -73,7 +95,7 @@ def create_item(
     payload: ItemCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Item:
+) -> ItemResponse:
     """Persist a new Lost or Found item report in PostgreSQL."""
     if payload.image_key is not None:
         _validate_owned_image_key(payload.image_key, {current_user.id})
@@ -100,7 +122,7 @@ def create_item(
             detail="Could not create item",
         ) from error
 
-    return item
+    return _serialize_item(item)
 
 
 @router.get(
@@ -129,7 +151,7 @@ def list_items(
         description="Filter items by current status (`OPEN`, `CLAIMED`, or `RETURNED`).",
     ),
     db: Session = Depends(get_db),
-) -> list[Item]:
+) -> list[ItemResponse]:
     """Retrieve item reports from PostgreSQL, ordered by newest first."""
     stmt = select(Item)
 
@@ -141,13 +163,15 @@ def list_items(
     stmt = stmt.order_by(Item.created_at.desc())
 
     try:
-        return list(db.scalars(stmt).all())
+        items = list(db.scalars(stmt).all())
     except SQLAlchemyError as error:
         logger.error("Failed to retrieve items from database: %s", error)
         raise HTTPException(
             status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not retrieve items",
         ) from error
+
+    return [_serialize_item(item) for item in items]
 
 
 @router.get(
@@ -167,7 +191,7 @@ def list_items(
 def get_item(
     item_id: uuid.UUID,
     db: Session = Depends(get_db),
-) -> Item:
+) -> ItemResponse:
     """Retrieve a single item report by its UUID."""
     try:
         item = db.get(Item, item_id)
@@ -184,7 +208,7 @@ def get_item(
             detail="Item not found",
         )
 
-    return item
+    return _serialize_item(item)
 
 
 @router.patch(
@@ -210,7 +234,7 @@ def update_item(
     payload: ItemUpdate,
     db: Session = Depends(get_db),
     staff_user: User = Depends(require_staff),
-) -> Item:
+) -> ItemResponse:
     """Partially update an existing item report in PostgreSQL."""
     try:
         item = db.get(Item, item_id)
@@ -248,7 +272,7 @@ def update_item(
             detail="Could not update item",
         ) from error
 
-    return item
+    return _serialize_item(item)
 
 
 @router.patch(
@@ -275,7 +299,7 @@ def update_item_status(
     payload: ItemStatusUpdate,
     db: Session = Depends(get_db),
     _: User = Depends(require_staff),
-) -> Item:
+) -> ItemResponse:
     """Update an item's status if the transition and claim rules are satisfied."""
     try:
         item = db.get(Item, item_id)
@@ -338,4 +362,4 @@ def update_item_status(
             detail="Could not update item status",
         ) from error
 
-    return item
+    return _serialize_item(item)

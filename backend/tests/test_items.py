@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models.item import Item, ItemStatus, ItemType
 from app.models.user import User
+from app.services.s3_service import S3ConfigurationError, S3OperationError
 
 
 def _sample_payload(**overrides) -> dict:
@@ -309,3 +311,121 @@ def test_patch_item_status_rejects_invalid_transitions(
             headers=staff_headers,
         )
         assert resp.status_code == 409
+
+
+def test_item_responses_include_presigned_image_url_only_when_image_key_present(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    student_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Items with image_key get presigned image_url; items without image_key skip S3 calls."""
+    owned_key = f"items/{student_user.id}/{uuid.uuid4()}.jpg"
+    expected_url = f"https://example-bucket.s3.amazonaws.com/{owned_key}?X-Amz-Expires=300"
+
+    mock_presign = MagicMock(return_value=expected_url)
+    monkeypatch.setattr("app.api.items.generate_presigned_get_url", mock_presign)
+
+    # Create item with an image
+    created_with_img = client.post(
+        "/api/v1/items",
+        json=_sample_payload(title="With Photo", image_key=owned_key),
+        headers=student_headers,
+    )
+    assert created_with_img.status_code == 201
+    with_img_body = created_with_img.json()
+    assert with_img_body["image_key"] == owned_key
+    assert with_img_body["image_url"] == expected_url
+    assert mock_presign.call_count == 1
+    mock_presign.assert_called_with(owned_key)
+
+    # Create item without an image -> must not call generate_presigned_get_url
+    created_no_img = client.post(
+        "/api/v1/items",
+        json=_sample_payload(title="Without Photo", image_key=None),
+        headers=student_headers,
+    )
+    assert created_no_img.status_code == 201
+    no_img_body = created_no_img.json()
+    assert no_img_body["image_key"] is None
+    assert no_img_body["image_url"] is None
+    assert mock_presign.call_count == 1
+
+    # GET /api/v1/items/{item_id}
+    detail_with_img = client.get(f"/api/v1/items/{with_img_body['id']}")
+    assert detail_with_img.status_code == 200
+    assert detail_with_img.json()["image_url"] == expected_url
+    assert detail_with_img.json()["image_key"] == owned_key
+
+    detail_no_img = client.get(f"/api/v1/items/{no_img_body['id']}")
+    assert detail_no_img.status_code == 200
+    assert detail_no_img.json()["image_url"] is None
+    assert mock_presign.call_count == 2
+
+    # GET /api/v1/items (list) -> only calls presign once for the single item with an image
+    list_resp = client.get("/api/v1/items")
+    assert list_resp.status_code == 200
+    by_title = {item["title"]: item for item in list_resp.json()}
+    assert by_title["With Photo"]["image_url"] == expected_url
+    assert by_title["Without Photo"]["image_url"] is None
+    assert mock_presign.call_count == 3
+
+
+@pytest.mark.parametrize(
+    "error_to_raise",
+    [
+        S3OperationError("Could not generate image URL."),
+        S3ConfigurationError("Amazon S3 is not configured."),
+    ],
+)
+def test_items_endpoints_handle_s3_presign_failure_gracefully(
+    client: TestClient,
+    db_session: Session,
+    student_user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    error_to_raise: Exception,
+) -> None:
+    """S3 presigning errors degrade image_url to None without breaking item endpoints."""
+    key_a = f"items/{student_user.id}/{uuid.uuid4()}.jpg"
+    key_b = f"items/{student_user.id}/{uuid.uuid4()}.png"
+
+    item_fail = Item(
+        title="Item With S3 Error",
+        description="desc",
+        item_type=ItemType.FOUND,
+        location="Library",
+        event_date=datetime(2026, 12, 17).date(),
+        image_key=key_a,
+    )
+    item_ok = Item(
+        title="Item With Valid URL",
+        description="desc",
+        item_type=ItemType.FOUND,
+        location="Hall A",
+        event_date=datetime(2026, 12, 17).date(),
+        image_key=key_b,
+    )
+    db_session.add_all([item_fail, item_ok])
+    db_session.commit()
+
+    def _flaky_presign(object_key: str) -> str:
+        if object_key == key_a:
+            raise error_to_raise
+        return f"https://example-bucket.s3.amazonaws.com/{object_key}?sig=ok"
+
+    monkeypatch.setattr("app.api.items.generate_presigned_get_url", _flaky_presign)
+
+    list_resp = client.get("/api/v1/items")
+    assert list_resp.status_code == 200
+    by_title = {item["title"]: item for item in list_resp.json()}
+    assert by_title["Item With S3 Error"]["image_key"] == key_a
+    assert by_title["Item With S3 Error"]["image_url"] is None
+    assert by_title["Item With Valid URL"]["image_url"] == (
+        f"https://example-bucket.s3.amazonaws.com/{key_b}?sig=ok"
+    )
+
+    detail_resp = client.get(f"/api/v1/items/{item_fail.id}")
+    assert detail_resp.status_code == 200
+    assert detail_resp.json()["image_key"] == key_a
+    assert detail_resp.json()["image_url"] is None
