@@ -7,8 +7,9 @@ development only. Never put real secrets in this file.
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
@@ -29,6 +30,9 @@ class Settings(BaseSettings):
     # The default contains no credentials on purpose. Set the real value in
     # your local `.env` file (see `.env.example`).
     database_url: str = "postgresql+psycopg://localhost:5432/aiu_findit"
+    # Optional host override (e.g. `db` inside Docker Compose) that preserves
+    # all other parts of DATABASE_URL.
+    postgres_host: str | None = None
 
     # JWT authentication settings (SECRET_KEY must be provided via environment/.env).
     secret_key: str | None = None
@@ -45,6 +49,17 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def apply_postgres_host_override(self) -> "Settings":
+        """Override only the hostname in database_url when POSTGRES_HOST is set."""
+        host = (self.postgres_host or "").strip()
+        if host:
+            parsed = make_url(self.database_url)
+            self.database_url = parsed.set(host=host).render_as_string(
+                hide_password=False
+            )
+        return self
 
     @property
     def cors_origins_list(self) -> list[str]:

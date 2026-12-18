@@ -1,0 +1,56 @@
+# AIU FindIt - Root Docker ignore file
+# Applied to all builds using the repository root (`context: .`).
+
+# Git & CI
+.git
+.github
+
+# Environment & secrets (keep all .env.example files)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+**/*.pem
+**/*.key
+
+# Python virtual environments, caches & test artifacts
+.venv
+venv
+env
+**/.venv
+**/venv
+**/env
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.coverage
+**/htmlcov
+
+# Frontend dependencies, build output & logs
+frontend/node_modules
+frontend/dist
+frontend/.vite
+**/npm-debug.log*
+**/yarn-debug.log*
+**/yarn-error.log*
+**/pnpm-debug.log*
+
+# Terraform local state & plugin caches
+**/.terraform
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfvars
+**/*.tfvars.json
+!**/*.tfvars.example
+
+# IDE, editor & OS metadata
+.vscode
+.idea
+**/*.swp
+**/.DS_Store
+**/Thumbs.db

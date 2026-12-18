@@ -1,12 +1,11 @@
-# AIU FindIt - Docker Compose configuration (local development)
+# AIU FindIt - Docker Compose configuration
 #
-# Current services:
-#   - db: PostgreSQL database
+# Services:
+#   - db: PostgreSQL database (persisted via postgres_data)
+#   - backend: FastAPI API (internal port 8000, connects to db via POSTGRES_HOST=db)
+#   - frontend: React + Vite build served by Nginx on port 80 (proxies /api/ to backend)
 #
-# The FastAPI backend and React frontend services will be added later.
-#
-# Before starting, create backend/.env from backend/.env.example:
-#   Copy-Item backend/.env.example backend/.env
+# Before starting, ensure backend/.env exists (copy from backend/.env.example).
 
 name: aiu-findit
 
@@ -15,21 +14,64 @@ services:
     image: postgres:16-alpine
     container_name: aiu-findit-db
     restart: unless-stopped
-    # Reads POSTGRES_USER, POSTGRES_PASSWORD, and POSTGRES_DB.
     env_file:
       - ./backend/.env
     ports:
-      # Bound to localhost only, so the database is NOT reachable
-      # from other machines on the network.
+      # Bound to localhost only for local development.
       - "127.0.0.1:5432:5432"
     volumes:
-      # Named volume keeps the data when the container is removed.
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 10s
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: aiu-findit-backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      POSTGRES_HOST: db
+    expose:
+      - "8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    container_name: aiu-findit-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
       start_period: 10s
 
 volumes:

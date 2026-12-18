@@ -1,0 +1,29 @@
+# AIU FindIt - Example Terraform variables
+# Copy to `terraform.tfvars` locally and adjust values as needed.
+# Never commit `terraform.tfvars` or any real secrets.
+
+aws_region          = "us-east-1"
+project_name        = "aiu-findit"
+vpc_cidr            = "10.0.0.0/16"
+public_subnet_cidr  = "10.0.1.0/24"
+private_subnet_cidr = "10.0.2.0/24"
+
+# REQUIRED: Replace with your own public IPv4 address followed by /32 before deployment
+# (for example, check https://checkip.amazonaws.com). Do NOT use 0.0.0.0/0.
+admin_cidr = "203.0.113.10/32"
+
+# REQUIRED: Replace with a globally unique S3 bucket name before deployment.
+s3_bucket_name = "aiu-findit-images-replace-with-unique-id"
+
+# Persistent PostgreSQL EBS volume settings (mounted at /mnt/pgdata on EC2).
+ebs_volume_size_gb = 20
+ebs_volume_type    = "gp3"
+
+# EC2 compute settings
+# Adjust instance_type if Learner Lab restricts t3.small or if Docker builds need more memory.
+instance_type        = "t3.small"
+iam_instance_profile = "LabInstanceProfile"
+
+# REQUIRED: Verify the exact Key Pair name in AWS Console -> EC2 -> Key Pairs
+# (matching your downloaded Learner Lab .pem file) before deployment.
+key_name = "vockey"
