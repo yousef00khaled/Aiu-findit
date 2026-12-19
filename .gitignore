@@ -75,3 +75,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Terraform local and sensitive files
+infrastructure/terraform/terraform-state-backup.json
+infrastructure/terraform/tfplan

@@ -38,6 +38,34 @@ resource "aws_instance" "app" {
     http_put_response_hop_limit = 2
   }
 
+  user_data = <<-EOF
+    #!/bin/bash
+    set -euxo pipefail
+
+    # Install Docker Engine and Git
+    dnf install -y docker git
+
+    # Install Docker Compose v2 CLI plugin
+    mkdir -p /usr/local/lib/docker/cli-plugins
+    curl -fsSL "https://github.com/docker/compose/releases/download/v2.32.4/docker-compose-linux-x86_64" \
+      -o /usr/local/lib/docker/cli-plugins/docker-compose
+    chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
+
+    # Enable and start Docker, and grant docker access to ec2-user
+    systemctl enable --now docker
+    usermod -aG docker ec2-user
+
+    # Prepare application directory and PostgreSQL EBS mount point (without formatting/mounting)
+    mkdir -p /opt/aiu-findit /mnt/pgdata
+    chmod 0755 /opt/aiu-findit /mnt/pgdata
+
+    # Clone the public AIU FindIt repository if not already present
+    if [ ! -d /opt/aiu-findit/.git ]; then
+      git clone https://github.com/yousef00khaled/Aiu-findit.git /opt/aiu-findit
+    fi
+    chown -R ec2-user:ec2-user /opt/aiu-findit
+  EOF
+
   root_block_device {
     volume_type           = "gp3"
     volume_size           = 20
